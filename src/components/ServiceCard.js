@@ -7,9 +7,11 @@ export default function ServiceCard({ layanan, onSelect }) {
       <div>
         <div className="flex justify-between items-start mb-2">
           <h3 className="font-bold text-lg text-gray-800">{layanan.nama}</h3>
-          <span className="bg-pink-50 text-pink-600 text-xs font-semibold px-2.5 py-1 rounded-full">
-            {layanan.kategori}
-          </span>
+          {layanan.kategori && (
+            <span className="bg-pink-50 text-pink-600 text-xs font-semibold px-2.5 py-1 rounded-full">
+              {layanan.kategori}
+            </span>
+          )}
         </div>
         <p className="text-gray-600 text-sm mb-4 leading-relaxed">{layanan.deskripsi}</p>
       </div>
@@ -25,7 +27,7 @@ export default function ServiceCard({ layanan, onSelect }) {
           </div>
         </div>
 
-        <button 
+        <button
           onClick={() => onSelect(layanan)}
           className="w-full bg-pink-500 hover:bg-pink-600 text-white font-medium py-2 rounded-lg transition text-sm"
         >

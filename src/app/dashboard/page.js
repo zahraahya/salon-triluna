@@ -1,8 +1,8 @@
-
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import {
   Calendar,
@@ -14,6 +14,7 @@ import {
   Trash2,
   RefreshCw,
 } from 'lucide-react';
+import { penggunaSaatIni } from '@/app/actions/auth';
 import {
   reservasiSaya,
   batalkanReservasi,
@@ -90,6 +91,8 @@ export default function DashboardPelanggan() {
   const [sedangBatal, setSedangBatal] = useState('');
   const [error, setError] = useState('');
   const [pesan, setPesan] = useState('');
+  const [akunSiap, setAkunSiap] = useState(false);
+  const router = useRouter();
 
   const muatReservasi = useCallback(async () => {
     setLoading(true);
@@ -106,9 +109,30 @@ export default function DashboardPelanggan() {
     }
   }, []);
 
+  // Halaman ini hanya untuk pelanggan yang sudah login.
   useEffect(() => {
-    muatReservasi();
-  }, [muatReservasi]);
+    let aktif = true;
+
+    penggunaSaatIni()
+      .then((u) => {
+        if (!aktif) return;
+        if (!u) router.replace('/login');
+        else if (u.jenis_akun !== 'pelanggan') router.replace('/');
+        else setAkunSiap(true);
+      })
+      .catch(() => {
+        if (aktif) router.replace('/login');
+      });
+
+    return () => {
+      aktif = false;
+    };
+  }, [router]);
+
+  // Reservasi baru dimuat setelah akunnya terbukti pelanggan.
+  useEffect(() => {
+    if (akunSiap) muatReservasi();
+  }, [akunSiap, muatReservasi]);
 
   const handleCancelBooking = async (id) => {
     const konfirmasi = window.confirm(
@@ -163,7 +187,7 @@ export default function DashboardPelanggan() {
           <button
             type="button"
             onClick={muatReservasi}
-            disabled={loading}
+            disabled={loading || !akunSiap}
             title="Muat ulang reservasi"
             className="rounded-xl border border-gray-200 p-2.5 text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
           >
