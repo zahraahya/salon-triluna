@@ -2,7 +2,9 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Scissors, User, Mail, Lock, Phone, UserCheck } from 'lucide-react';
+import { registrasi } from '@/app/actions/auth';
 
 export default function RegisterPage() {
   const [formData, setFormData] = useState({
@@ -12,6 +14,10 @@ export default function RegisterPage() {
     no_hp: '',
     jenis_kelamin: 'perempuan'
   });
+  const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [loading, setLoading] = useState(false);
+  const router = useRouter();
 
   const handleChange = (e) => {
     setFormData({
@@ -20,11 +26,38 @@ export default function RegisterPage() {
     });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    console.log('Data Registrasi:', formData);
-    alert('Pendaftaran berhasil! Silakan login.');
+    setError('');
+    setFieldErrors({});
+    setLoading(true);
+
+    try {
+      const hasil = await registrasi({
+        ...formData,
+        no_hp: formData.no_hp.replace(/[\s-]/g, ''), // buang spasi dan strip
+      });
+
+      if (!hasil.ok) {
+        setError(hasil.error);
+        setFieldErrors(hasil.fieldErrors || {});
+        return;
+      }
+
+      // Setelah daftar, akun otomatis login
+      router.push('/');
+      router.refresh();
+    } catch (err) {
+      setError('Terjadi kesalahan, coba lagi.');
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const pesan = (nama) =>
+    fieldErrors[nama] ? (
+      <p className="text-xs text-red-500 mt-1">{fieldErrors[nama][0]}</p>
+    ) : null;
 
   return (
     <div className="min-h-screen bg-pink-50/40 flex items-center justify-center p-4">
@@ -40,6 +73,13 @@ export default function RegisterPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Pesan Error */}
+          {error && (
+            <div className="bg-red-50 border border-red-100 text-red-600 text-xs rounded-lg p-3">
+              {error}
+            </div>
+          )}
+
           {/* Input Nama */}
           <div>
             <label className="block text-xs font-semibold text-gray-600 mb-1">Nama Lengkap</label>
@@ -55,6 +95,7 @@ export default function RegisterPage() {
                 className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-300"
               />
             </div>
+            {pesan('nama')}
           </div>
 
           {/* Input Email */}
@@ -72,6 +113,7 @@ export default function RegisterPage() {
                 className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-300"
               />
             </div>
+            {pesan('email')}
           </div>
 
           {/* Input No HP */}
@@ -89,6 +131,7 @@ export default function RegisterPage() {
                 className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-300"
               />
             </div>
+            {pesan('no_hp')}
           </div>
 
           {/* Input Jenis Kelamin */}
@@ -103,9 +146,10 @@ export default function RegisterPage() {
                 className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-300 bg-white"
               >
                 <option value="perempuan">Perempuan</option>
-                <option value="laki-laki">Laki-Laki</option>
+                <option value="laki_laki">Laki-Laki</option>
               </select>
             </div>
+            {pesan('jenis_kelamin')}
           </div>
 
           {/* Input Password */}
@@ -120,16 +164,20 @@ export default function RegisterPage() {
                 value={formData.password}
                 onChange={handleChange}
                 required
+                minLength={8}
                 className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-300"
               />
             </div>
+            <p className="text-xs text-gray-400 mt-1">Minimal 8 karakter</p>
+            {pesan('password')}
           </div>
 
           <button 
             type="submit" 
-            className="w-full bg-pink-500 hover:bg-pink-600 text-white font-semibold py-2.5 rounded-lg transition text-sm shadow-md mt-2"
+            disabled={loading}
+            className="w-full bg-pink-500 hover:bg-pink-600 text-white font-semibold py-2.5 rounded-lg transition text-sm shadow-md mt-2 disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Daftar Akun Sekarang
+            {loading ? 'Memproses...' : 'Daftar Akun Sekarang'}
           </button>
         </form>
 

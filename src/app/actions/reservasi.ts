@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/session";
+import { pindahStatus } from "@/lib/status";
 import { reservasiSchema, type ActionResult } from "@/lib/zod";
 import {
   formatJam, hariDariTanggal, menitKeTime, parseJam,
@@ -59,6 +60,9 @@ async function periksaJadwal(
 export async function buatReservasi(input: unknown) {
   const session = await getSession();
   if (!session) return { ok: false, error: "Silakan login dulu" } as const;
+  if (session.jenisAkun !== "pelanggan") {
+    return { ok: false, error: "Hanya pelanggan yang bisa membuat reservasi" } as const;
+  }
 
   const parsed = reservasiSchema.safeParse(input);
   if (!parsed.success) {
@@ -100,13 +104,21 @@ export async function buatReservasi(input: unknown) {
 
 /** Untuk frontend: daftar jam mulai yang masih kosong. */
 export async function slotTersedia(stafId: string, layananId: string, tanggal: string) {
+  const session = await getSession();
+  if (!session || session.jenisAkun !== "pelanggan") return [] as string[];
+
+  const cek = reservasiSchema
+    .pick({ staf_id: true, layanan_id: true, tanggal: true })
+    .safeParse({ staf_id: stafId, layanan_id: layananId, tanggal });
+  if (!cek.success) return [] as string[];
+
   const layanan = await prisma.layanan.findUnique({ where: { id: layananId } });
   if (!layanan || !layanan.aktif) return [] as string[];
 
   const jadwal = await prisma.jam_kerja_staf.findUnique({
     where: { staf_id_hari: { staf_id: stafId, hari: hariDariTanggal(tanggal) } },
   });
-  if (!jadwal) return [];
+  if (!jadwal) return [] as string[];
 
   const terisi = await prisma.reservasi.findMany({
     where: { staf_id: stafId, tanggal: tanggalKeDate(tanggal), status: { not: STATUS_BATAL } },
@@ -150,13 +162,8 @@ export async function reservasiSaya() {
 
 export async function batalkanReservasi(id: string): Promise<ActionResult<null>> {
   const session = await getSession();
-  if (!session) return { ok: false, error: "Silakan login dulu" };
-
-  const r = await prisma.reservasi.findUnique({ where: { id } });
-  if (!r || r.pelanggan_id !== session.userId) return { ok: false, error: "Reservasi tidak ditemukan" };
-  if (r.status === STATUS_BATAL || r.status === "selesai") {
-    return { ok: false, error: "Reservasi ini tidak bisa dibatalkan" };
+  if (!session || session.jenisAkun !== "pelanggan") {
+    return { ok: false, error: "Silakan login sebagai pelanggan" };
   }
-  await prisma.reservasi.update({ where: { id }, data: { status: STATUS_BATAL } });
-  return { ok: true, data: null };
+  return pindahStatus(id, STATUS_BATAL, { pelangganId: session.userId });
 }
