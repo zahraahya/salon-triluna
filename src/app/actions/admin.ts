@@ -49,6 +49,7 @@ export async function semuaReservasi(input?: unknown) {
         pengguna: { select: { nama: true } },
         layanan: { select: { nama: true } },
         staf: { select: { nama: true } },
+        pembayaran: { select: { jumlah: true, status: true, metode: true } },
       },
       orderBy: [{ tanggal: "desc" }, { jam_mulai: "desc" }],
       skip: (halaman - 1) * UKURAN,
@@ -62,17 +63,26 @@ export async function semuaReservasi(input?: unknown) {
       total,
       halaman,
       total_halaman: Math.max(1, Math.ceil(total / UKURAN)),
-      items: list.map((r) => ({
-        id: r.id,
-        pelanggan: r.pengguna.nama,
-        layanan: r.layanan.nama,
-        staf: r.staf.nama,
-        tanggal: r.tanggal.toISOString().slice(0, 10),
-        jam_mulai: formatJam(timeKeMenit(r.jam_mulai)),
-        jam_selesai: formatJam(timeKeMenit(r.jam_selesai)),
-        status: r.status,
-        total_biaya: r.total_biaya,
-      })),
+      items: list.map((r) => {
+        const lunasList = r.pembayaran.filter((b) => b.status === STATUS_LUNAS);
+        const terbayar = lunasList.reduce((jumlah, b) => jumlah + b.jumlah, 0);
+        const metode = (lunasList[0] ?? r.pembayaran[0])?.metode ?? null;
+
+        return {
+          id: r.id,
+          pelanggan: r.pengguna.nama,
+          layanan: r.layanan.nama,
+          staf: r.staf.nama,
+          tanggal: r.tanggal.toISOString().slice(0, 10),
+          jam_mulai: formatJam(timeKeMenit(r.jam_mulai)),
+          jam_selesai: formatJam(timeKeMenit(r.jam_selesai)),
+          status: r.status,
+          total_biaya: r.total_biaya,
+          terbayar,
+          metode,
+          lunas: r.total_biaya > 0 && terbayar >= r.total_biaya,
+        };
+      }),
     },
   };
 }
@@ -109,9 +119,18 @@ export async function catatPembayaran(input: unknown) {
     return { ok: false as const, error: `Melebihi total biaya (total ${r.total_biaya}, sudah dibayar ${terbayar})` };
   }
 
-  const bayar = await prisma.pembayaran.create({
-    data: { reservasi_id, jumlah, metode, status: STATUS_LUNAS, dibayar_pada: new Date() },
+  const dataLunas = { jumlah, metode, status: STATUS_LUNAS, dibayar_pada: new Date() };
+
+  // Kalau pelanggan sudah memilih metode (status belum_bayar), baris itu yang dilunasi
+  const menunggu = await prisma.pembayaran.findFirst({
+    where: { reservasi_id, status: "belum_bayar" },
+    select: { id: true },
   });
+
+  const bayar = menunggu
+    ? await prisma.pembayaran.update({ where: { id: menunggu.id }, data: dataLunas })
+    : await prisma.pembayaran.create({ data: { reservasi_id, ...dataLunas } });
+
   return { ok: true as const, data: { id: bayar.id } };
 }
 
