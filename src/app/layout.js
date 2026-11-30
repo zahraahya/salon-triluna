@@ -1,28 +1,42 @@
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+import { Plus_Jakarta_Sans, Playfair_Display } from 'next/font/google';
+import './globals.css';
+
+import Navbar from '@/components/Navbar';
+import { BookingSelectionProvider } from '@/app/context/BookingSelectionContext';
+
+const jakarta = Plus_Jakarta_Sans({
+  variable: '--font-jakarta',
+  subsets: ['latin'],
+  display: 'swap',
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const playfair = Playfair_Display({
+  variable: '--font-playfair',
+  subsets: ['latin'],
+  display: 'swap',
 });
 
 export const metadata = {
-  title: "BeautySalon | Reservasi Salon",
-  description: "Reservasi layanan salon secara online",
+  title: {
+    default: 'Salon Triluna | Beauty & Self Care',
+    template: '%s | Salon Triluna',
+  },
+  description:
+    'Temukan pengalaman perawatan kecantikan yang nyaman dan personal bersama Salon Triluna. Lihat layanan dan reservasi jadwal perawatanmu secara online.',
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html
-      lang="id"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="id" className={`${jakarta.variable} ${playfair.variable}`}>
+      <body className="flex min-h-screen flex-col">
+        <BookingSelectionProvider>
+          <Navbar />
+          <div className="flex-1">
+            {children}
+          </div>
+        </BookingSelectionProvider>
+      </body>
     </html>
   );
 }

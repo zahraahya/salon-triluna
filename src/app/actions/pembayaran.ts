@@ -1,58 +1,178 @@
+
 "use server";
 
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { butuhRole, dataTidakValid } from "@/lib/guard";
 
-// Sesuai database: pembayaran.metode hanya "tunai" atau "transfer"
+// Metode pembayaran sesuai database
 const METODE = ["tunai", "transfer"] as const;
 
-const schema = z.object({
+const pilihMetodeSchema = z.object({
   reservasi_id: z.string().uuid(),
   metode: z.enum(METODE),
 });
 
+const catatPembayaranSchema = z.object({
+  reservasi_id: z.string().uuid(),
+});
+
 /**
- * Pelanggan memilih cara bayar. Pembayaran dicatat berstatus "belum_bayar".
- * Admin yang mengubahnya jadi "lunas" lewat catatPembayaran.
+ * Pelanggan memilih metode pembayaran.
+ * Status awal pembayaran adalah belum_bayar.
  */
 export async function pilihMetodePembayaran(input: unknown) {
   const a = await butuhRole("pelanggan");
   if (!a.ok) return a;
 
-  const p = schema.safeParse(input);
+  const p = pilihMetodeSchema.safeParse(input);
+
   if (!p.success) return dataTidakValid(p.error);
+
   const { reservasi_id, metode } = p.data;
 
-  const r = await prisma.reservasi.findUnique({
+  const reservasi = await prisma.reservasi.findUnique({
     where: { id: reservasi_id },
-    select: { pelanggan_id: true, total_biaya: true, status: true },
+    select: {
+      pelanggan_id: true,
+      total_biaya: true,
+      status: true,
+    },
   });
-  if (!r || r.pelanggan_id !== a.session.userId) {
-    return { ok: false as const, error: "Reservasi tidak ditemukan" };
-  }
-  if (r.status === "dibatalkan" || r.status === "selesai") {
-    return { ok: false as const, error: "Reservasi ini sudah tidak aktif" };
+
+  if (
+    !reservasi ||
+    reservasi.pelanggan_id !== a.session.userId
+  ) {
+    return {
+      ok: false as const,
+      error: "Reservasi tidak ditemukan.",
+    };
   }
 
-  const lunas = await prisma.pembayaran.findFirst({
-    where: { reservasi_id, status: "lunas" },
+  if (
+    reservasi.status === "dibatalkan" ||
+    reservasi.status === "selesai"
+  ) {
+    return {
+      ok: false as const,
+      error: "Reservasi ini sudah tidak aktif.",
+    };
+  }
+
+  const pembayaranLunas = await prisma.pembayaran.findFirst({
+    where: {
+      reservasi_id,
+      status: "lunas",
+    },
     select: { id: true },
   });
-  if (lunas) return { ok: false as const, error: "Reservasi ini sudah dibayar" };
 
-  const menunggu = await prisma.pembayaran.findFirst({
-    where: { reservasi_id, status: "belum_bayar" },
+  if (pembayaranLunas) {
+    return {
+      ok: false as const,
+      error: "Reservasi ini sudah dibayar.",
+    };
+  }
+
+  const pembayaranMenunggu = await prisma.pembayaran.findFirst({
+    where: {
+      reservasi_id,
+      status: "belum_bayar",
+    },
     select: { id: true },
   });
 
-  if (menunggu) {
-    await prisma.pembayaran.update({ where: { id: menunggu.id }, data: { metode } });
+  if (pembayaranMenunggu) {
+    await prisma.pembayaran.update({
+      where: { id: pembayaranMenunggu.id },
+      data: { metode },
+    });
   } else {
     await prisma.pembayaran.create({
-      data: { reservasi_id, jumlah: r.total_biaya, metode, status: "belum_bayar" },
+      data: {
+        reservasi_id,
+        jumlah: reservasi.total_biaya,
+        metode,
+        status: "belum_bayar",
+      },
     });
   }
 
-  return { ok: true as const, data: null };
+  return {
+    ok: true as const,
+    data: null,
+  };
+}
+
+/**
+ * Admin menandai pembayaran sebagai lunas.
+ * Digunakan untuk fitur Mark as Paid.
+ */
+export async function catatPembayaran(input: unknown) {
+  const a = await butuhRole("admin");
+  if (!a.ok) return a;
+
+  const p = catatPembayaranSchema.safeParse(input);
+
+  if (!p.success) return dataTidakValid(p.error);
+
+  const { reservasi_id } = p.data;
+
+  const reservasi = await prisma.reservasi.findUnique({
+    where: { id: reservasi_id },
+    select: {
+      id: true,
+      status: true,
+      total_biaya: true,
+    },
+  });
+
+  if (!reservasi) {
+    return {
+      ok: false as const,
+      error: "Reservasi tidak ditemukan.",
+    };
+  }
+
+  if (
+    reservasi.status === "dibatalkan" ||
+    reservasi.status === "selesai"
+  ) {
+    return {
+      ok: false as const,
+      error: "Reservasi ini sudah tidak aktif.",
+    };
+  }
+
+  const pembayaran = await prisma.pembayaran.findFirst({
+    where: { reservasi_id },
+    orderBy: { created_at: "desc" },
+  });
+
+  if (!pembayaran) {
+    return {
+      ok: false as const,
+      error: "Data pembayaran belum tersedia.",
+    };
+  }
+
+  if (pembayaran.status === "lunas") {
+    return {
+      ok: false as const,
+      error: "Pembayaran sudah berstatus lunas.",
+    };
+  }
+
+  await prisma.pembayaran.update({
+    where: { id: pembayaran.id },
+    data: {
+      status: "lunas",
+    },
+  });
+
+  return {
+    ok: true as const,
+    data: null,
+  };
 }
