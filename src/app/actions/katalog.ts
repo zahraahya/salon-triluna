@@ -1,20 +1,20 @@
+
 "use server";
 
 import { prisma } from "@/lib/db";
 
-// Foto cadangan kalau kolom foto_url di database masih kosong.
-// Kuncinya harus sama dengan kolom nama di tabel staf.
 const fotoStafFallback: Record<string, string> = {
   Rina: "https://images.unsplash.com/photo-1580618672591-eb180b1a973f?w=300&h=300&fit=crop&crop=faces",
   Dewi: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=300&h=300&fit=crop&crop=faces",
   Maya: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&h=300&fit=crop&crop=faces",
 };
 
-// Tabel layanan tidak punya kolom kategori, jadi dihitung dari namanya
 function kategoriLayanan(nama: string) {
   const n = nama.toLowerCase();
+
   if (/manicure|pedicure|kuku|nail/.test(n)) return "Kuku";
   if (/facial|wajah|skin/.test(n)) return "Wajah";
+
   return "Rambut";
 }
 
@@ -24,18 +24,46 @@ export async function daftarLayanan() {
     orderBy: { nama: "asc" },
   });
 
-  return list.map((l) => ({ ...l, kategori: kategoriLayanan(l.nama) }));
+  return list.map((l) => ({
+    ...l,
+    kategori: kategoriLayanan(l.nama),
+  }));
 }
 
-export async function daftarStafUntukLayanan(layananId: string) {
+export async function daftarStafUntukLayanan(
+  layananIds: string | string[]
+) {
+  const ids = [...new Set(
+    (Array.isArray(layananIds) ? layananIds : [layananIds]).filter(Boolean)
+  )];
+
+  if (ids.length === 0) return [];
+
   const staf = await prisma.staf.findMany({
-    where: { staf_layanan: { some: { layanan_id: layananId } } },
+    where: {
+      AND: ids.map((layananId) => ({
+        staf_layanan: {
+          some: {
+            layanan_id: layananId,
+          },
+        },
+      })),
+    },
     orderBy: { nama: "asc" },
     select: {
       id: true,
       nama: true,
       foto_url: true,
-      staf_layanan: { select: { layanan: { select: { nama: true } } } },
+      staf_layanan: {
+        select: {
+          layanan: {
+            select: {
+              id: true,
+              nama: true,
+            },
+          },
+        },
+      },
     },
   });
 

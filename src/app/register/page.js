@@ -1,9 +1,18 @@
+
 'use client';
 
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Scissors, User, Mail, Lock, Phone, UserCheck } from 'lucide-react';
+import {
+  Scissors,
+  User,
+  Mail,
+  Lock,
+  Phone,
+  UserCheck,
+  ArrowRight,
+} from 'lucide-react';
 import { registrasi } from '@/app/actions/auth';
 
 export default function RegisterPage() {
@@ -12,8 +21,9 @@ export default function RegisterPage() {
     email: '',
     password: '',
     no_hp: '',
-    jenis_kelamin: 'perempuan'
+    jenis_kelamin: 'perempuan',
   });
+
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(false);
@@ -22,7 +32,7 @@ export default function RegisterPage() {
   const handleChange = (e) => {
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value
+      [e.target.name]: e.target.value,
     });
   };
 
@@ -35,7 +45,7 @@ export default function RegisterPage() {
     try {
       const hasil = await registrasi({
         ...formData,
-        no_hp: formData.no_hp.replace(/[\s-]/g, ''), // buang spasi dan strip
+        no_hp: formData.no_hp.replace(/[\s-]/g, ''),
       });
 
       if (!hasil.ok) {
@@ -44,11 +54,11 @@ export default function RegisterPage() {
         return;
       }
 
-      // Setelah daftar, akun otomatis login
       router.push('/');
       router.refresh();
     } catch (err) {
-      setError('Terjadi kesalahan, coba lagi.');
+      console.error('Registrasi gagal:', err);
+      setError('Terjadi kesalahan, silakan coba lagi.');
     } finally {
       setLoading(false);
     }
@@ -56,138 +66,220 @@ export default function RegisterPage() {
 
   const pesan = (nama) =>
     fieldErrors[nama] ? (
-      <p className="text-xs text-red-500 mt-1">{fieldErrors[nama][0]}</p>
+      <p className="mt-1.5 text-xs text-[#984e4b]">
+        {fieldErrors[nama][0]}
+      </p>
     ) : null;
 
+  const inputClass =
+    'w-full rounded-lg border border-[#dfd1c6] bg-white py-3 pl-10 pr-4 text-sm text-[#49332e] outline-none transition placeholder:text-[#b5a69b] focus:border-[#8b4b50] focus:ring-2 focus:ring-[#8b4b50]/10';
+
+  const labelClass =
+    'mb-2 block text-xs font-semibold text-[#59443d]';
+
   return (
-    <div className="min-h-screen bg-pink-50/40 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-xl border border-gray-100 max-w-md w-full p-8">
-        
-        {/* Header Logo */}
-        <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-12 h-12 bg-pink-100 text-pink-600 rounded-full mb-2">
-            <Scissors className="w-6 h-6" />
-          </div>
-          <h2 className="text-2xl font-bold text-gray-800">Daftar Akun Salon</h2>
-          <p className="text-xs text-gray-500 mt-1">Buat akun untuk mulai membuat reservasi perawatan</p>
+    <main className="flex min-h-screen items-center justify-center bg-[#faf7f2] px-5 py-14 text-[#382521]">
+      <div className="w-full max-w-lg">
+        <div className="mb-7 text-center">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.25em] text-[#8b6259] transition hover:text-[#542e32]"
+          >
+            <Scissors size={15} />
+            Salon Triluna
+          </Link>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Pesan Error */}
-          {error && (
-            <div className="bg-red-50 border border-red-100 text-red-600 text-xs rounded-lg p-3">
-              {error}
+        <div className="rounded-2xl border border-[#e9ded4] bg-[#fffdf9] p-7 shadow-[0_12px_45px_rgba(76,48,39,0.06)] sm:p-9">
+          <div className="mb-7 text-center">
+            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-[#f0e6df] text-[#75474a]">
+              <Scissors size={23} strokeWidth={1.5} />
             </div>
-          )}
 
-          {/* Input Nama */}
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Nama Lengkap</label>
-            <div className="relative">
-              <User className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-              <input 
-                type="text" 
-                name="nama"
-                placeholder="Nama Anda"
-                value={formData.nama}
-                onChange={handleChange}
-                required
-                className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-300"
-              />
-            </div>
-            {pesan('nama')}
+            <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-[#a16b61]">
+              Join Our Community
+            </p>
+
+            <h1 className="mt-3 font-serif text-3xl text-[#542e32]">
+              Buat Akun Baru
+            </h1>
+
+            <p className="mt-3 text-sm leading-6 text-[#88766d]">
+              Daftar untuk mulai menikmati pengalaman perawatan dan
+              reservasi bersama Salon Triluna.
+            </p>
           </div>
 
-          {/* Input Email */}
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Email</label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-              <input 
-                type="email" 
-                name="email"
-                placeholder="nama@email.com"
-                value={formData.email}
-                onChange={handleChange}
-                required
-                className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-300"
-              />
-            </div>
-            {pesan('email')}
-          </div>
-
-          {/* Input No HP */}
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Nomor HP / WhatsApp</label>
-            <div className="relative">
-              <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-              <input 
-                type="tel" 
-                name="no_hp"
-                placeholder="08123456789"
-                value={formData.no_hp}
-                onChange={handleChange}
-                required
-                className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-300"
-              />
-            </div>
-            {pesan('no_hp')}
-          </div>
-
-          {/* Input Jenis Kelamin */}
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Jenis Kelamin</label>
-            <div className="relative">
-              <UserCheck className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-              <select
-                name="jenis_kelamin"
-                value={formData.jenis_kelamin}
-                onChange={handleChange}
-                className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-300 bg-white"
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {error && (
+              <div
+                role="alert"
+                className="rounded-lg border border-[#e7c9c5] bg-[#fbefed] p-3 text-xs leading-5 text-[#984e4b]"
               >
-                <option value="perempuan">Perempuan</option>
-                <option value="laki_laki">Laki-Laki</option>
-              </select>
+                {error}
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="nama" className={labelClass}>
+                Nama Lengkap
+              </label>
+
+              <div className="relative">
+                <User className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a18b7e]" />
+
+                <input
+                  id="nama"
+                  type="text"
+                  name="nama"
+                  autoComplete="name"
+                  placeholder="Masukkan nama lengkap"
+                  value={formData.nama}
+                  onChange={handleChange}
+                  required
+                  className={inputClass}
+                />
+              </div>
+
+              {pesan('nama')}
             </div>
-            {pesan('jenis_kelamin')}
-          </div>
 
-          {/* Input Password */}
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Password</label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-              <input 
-                type="password" 
-                name="password"
-                placeholder="••••••••"
-                value={formData.password}
-                onChange={handleChange}
-                required
-                minLength={8}
-                className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-pink-300"
-              />
+            <div>
+              <label htmlFor="email" className={labelClass}>
+                Email
+              </label>
+
+              <div className="relative">
+                <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a18b7e]" />
+
+                <input
+                  id="email"
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  placeholder="nama@email.com"
+                  value={formData.email}
+                  onChange={handleChange}
+                  required
+                  className={inputClass}
+                />
+              </div>
+
+              {pesan('email')}
             </div>
-            <p className="text-xs text-gray-400 mt-1">Minimal 8 karakter</p>
-            {pesan('password')}
+
+            <div>
+              <label htmlFor="no_hp" className={labelClass}>
+                Nomor HP / WhatsApp
+              </label>
+
+              <div className="relative">
+                <Phone className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a18b7e]" />
+
+                <input
+                  id="no_hp"
+                  type="tel"
+                  name="no_hp"
+                  autoComplete="tel"
+                  placeholder="08123456789"
+                  value={formData.no_hp}
+                  onChange={handleChange}
+                  required
+                  className={inputClass}
+                />
+              </div>
+
+              {pesan('no_hp')}
+            </div>
+
+            <div>
+              <label htmlFor="jenis_kelamin" className={labelClass}>
+                Jenis Kelamin
+              </label>
+
+              <div className="relative">
+                <UserCheck className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a18b7e]" />
+
+                <select
+                  id="jenis_kelamin"
+                  name="jenis_kelamin"
+                  value={formData.jenis_kelamin}
+                  onChange={handleChange}
+                  className={`${inputClass} appearance-none`}
+                >
+                  <option value="perempuan">Perempuan</option>
+                  <option value="laki_laki">Laki-Laki</option>
+                </select>
+              </div>
+
+              {pesan('jenis_kelamin')}
+            </div>
+
+            <div>
+              <label htmlFor="password" className={labelClass}>
+                Password
+              </label>
+
+              <div className="relative">
+                <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a18b7e]" />
+
+                <input
+                  id="password"
+                  type="password"
+                  name="password"
+                  autoComplete="new-password"
+                  placeholder="Minimal 8 karakter"
+                  value={formData.password}
+                  onChange={handleChange}
+                  required
+                  minLength={8}
+                  className={inputClass}
+                />
+              </div>
+
+              <p className="mt-1.5 text-[11px] text-[#a18b7e]">
+                Gunakan minimal 8 karakter untuk password akunmu.
+              </p>
+
+              {pesan('password')}
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-[#542e32] py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#704247] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {loading ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                  Memproses...
+                </>
+              ) : (
+                <>
+                  Daftar Akun
+                  <ArrowRight size={16} />
+                </>
+              )}
+            </button>
+          </form>
+
+          <div className="mt-7 border-t border-[#e9ded4] pt-6 text-center">
+            <p className="text-xs text-[#88766d]">
+              Sudah punya akun?{' '}
+              <Link
+                href="/login"
+                className="font-semibold text-[#8b4b50] underline-offset-4 hover:underline"
+              >
+                Masuk di sini
+              </Link>
+            </p>
           </div>
+        </div>
 
-          <button 
-            type="submit" 
-            disabled={loading}
-            className="w-full bg-pink-500 hover:bg-pink-600 text-white font-semibold py-2.5 rounded-lg transition text-sm shadow-md mt-2 disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {loading ? 'Memproses...' : 'Daftar Akun Sekarang'}
-          </button>
-        </form>
-
-        <p className="text-center text-xs text-gray-500 mt-6">
-          Sudah punya akun?{' '}
-          <Link href="/login" className="text-pink-600 font-semibold hover:underline">
-            Login di sini
-          </Link>
+        <p className="mt-6 text-center text-[10px] tracking-wide text-[#a18b7e]">
+          YOUR BEAUTY, OUR PRIORITY.
         </p>
       </div>
-    </div>
+    </main>
   );
 }
