@@ -3,7 +3,6 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Navbar from '@/components/Navbar';
 import {
   Search, Filter, CheckCircle, Wallet, RefreshCw,
   X, DollarSign, CalendarDays, ArrowUpRight,
