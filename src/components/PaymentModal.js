@@ -1,19 +1,45 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CreditCard, Banknote, CheckCircle, X } from 'lucide-react';
-import { pilihMetodePembayaran } from '@/app/actions/pembayaran';
+import { CreditCard, Banknote, Wallet, CheckCircle, X } from 'lucide-react';
+import {
+  pilihMetodePembayaran,
+  buatPembayaranMidtrans,
+  sinkronPembayaran,
+} from '@/app/actions/pembayaran';
 import { REKENING } from '@/data/pengaturan';
 
-// Metode sesuai database: hanya "tunai" dan "transfer"
 const paymentMethods = [
-  { id: 'transfer', nama: 'Transfer Bank', icon: CreditCard },
+  { id: 'midtrans', nama: 'Bayar Online (QRIS, Virtual Account, E-Wallet)', icon: Wallet },
+  { id: 'transfer', nama: 'Transfer Manual ke Rekening', icon: CreditCard },
   { id: 'tunai', nama: 'Bayar di Salon (Tunai)', icon: Banknote },
 ];
 
+// Memuat skrip popup Midtrans sekali saja
+function muatSnap(clientKey) {
+  return new Promise((resolve, reject) => {
+    if (window.snap) return resolve();
+
+    const lama = document.getElementById('midtrans-snap');
+    if (lama) {
+      lama.addEventListener('load', () => resolve());
+      return;
+    }
+
+    const skrip = document.createElement('script');
+    skrip.id = 'midtrans-snap';
+    skrip.src = 'https://app.sandbox.midtrans.com/snap/snap.js';
+    skrip.setAttribute('data-client-key', clientKey);
+    skrip.onload = () => resolve();
+    skrip.onerror = () => reject(new Error('Gagal memuat Midtrans'));
+    document.body.appendChild(skrip);
+  });
+}
+
 export default function PaymentModal({ isOpen, onClose, bookingData, onPaymentSuccess }) {
   const [selectedMethod, setSelectedMethod] = useState('');
-  const [savedMethod, setSavedMethod] = useState(''); // terisi setelah metode tersimpan di database
+  const [savedMethod, setSavedMethod] = useState(''); // terisi setelah metode tersimpan
+  const [statusBayar, setStatusBayar] = useState(''); // khusus Midtrans: 'lunas' atau 'menunggu'
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState('');
   const [tersalin, setTersalin] = useState('');
@@ -26,6 +52,7 @@ export default function PaymentModal({ isOpen, onClose, bookingData, onPaymentSu
   const tutup = () => {
     setSelectedMethod('');
     setSavedMethod('');
+    setStatusBayar('');
     setError('');
     setTersalin('');
     onClose();
@@ -41,6 +68,58 @@ export default function PaymentModal({ isOpen, onClose, bookingData, onPaymentSu
     }
   };
 
+  // Setelah popup Midtrans selesai, server memastikan statusnya ke Midtrans
+  const selesaikanMidtrans = async (orderId) => {
+    try {
+      const hasil = await sinkronPembayaran({ order_id: orderId });
+
+      if (!hasil?.ok) {
+        setError(hasil?.error || 'Status pembayaran gagal diperiksa.');
+        return;
+      }
+
+      setStatusBayar(hasil.data.status === 'lunas' ? 'lunas' : 'menunggu');
+      setSavedMethod('midtrans');
+      onPaymentSuccess?.('midtrans');
+    } catch (err) {
+      console.error('Gagal memeriksa status pembayaran:', err);
+      setError('Status pembayaran gagal diperiksa.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const bayarMidtrans = async () => {
+    const clientKey = process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY;
+
+    if (!clientKey) {
+      setError('Pembayaran online belum dikonfigurasi.');
+      return;
+    }
+
+    const buat = await buatPembayaranMidtrans({ reservasi_id: bookingData.reservasiId });
+
+    if (!buat?.ok) {
+      setError(buat?.error || 'Pembayaran online gagal dimulai.');
+      return;
+    }
+
+    await muatSnap(clientKey);
+
+    window.snap.pay(buat.data.token, {
+      onSuccess: () => selesaikanMidtrans(buat.data.order_id),
+      onPending: () => selesaikanMidtrans(buat.data.order_id),
+      onError: () => {
+        setError('Pembayaran gagal. Silakan coba lagi.');
+        setIsProcessing(false);
+      },
+      onClose: () => {
+        // Popup ditutup tanpa menyelesaikan pembayaran
+        setIsProcessing(false);
+      },
+    });
+  };
+
   const handlePay = async () => {
     if (!selectedMethod) {
       setError('Silakan pilih metode pembayaran.');
@@ -51,6 +130,11 @@ export default function PaymentModal({ isOpen, onClose, bookingData, onPaymentSu
     setError('');
 
     try {
+      if (selectedMethod === 'midtrans') {
+        await bayarMidtrans();
+        return; // isProcessing dimatikan oleh callback popup
+      }
+
       const hasil = await pilihMetodePembayaran({
         reservasi_id: bookingData.reservasiId,
         metode: selectedMethod,
@@ -58,15 +142,16 @@ export default function PaymentModal({ isOpen, onClose, bookingData, onPaymentSu
 
       if (!hasil?.ok) {
         setError(hasil?.error || 'Metode pembayaran gagal disimpan.');
+        setIsProcessing(false);
         return;
       }
 
       setSavedMethod(selectedMethod);
       onPaymentSuccess?.(selectedMethod);
+      setIsProcessing(false);
     } catch (err) {
-      console.error('Gagal menyimpan metode pembayaran:', err);
+      console.error('Gagal memproses pembayaran:', err);
       setError('Terjadi kesalahan. Silakan coba lagi.');
-    } finally {
       setIsProcessing(false);
     }
   };
@@ -87,7 +172,7 @@ export default function PaymentModal({ isOpen, onClose, bookingData, onPaymentSu
           <>
             <h3 className="text-xl font-bold text-gray-800 mb-1">Metode Pembayaran</h3>
             <p className="text-xs text-gray-500 mb-4">
-              Pilih cara bayar. Admin salon akan mengonfirmasi pembayaranmu.
+              Pilih cara bayar yang paling nyaman untukmu.
             </p>
 
             {/* Ringkasan Tagihan */}
@@ -136,7 +221,7 @@ export default function PaymentModal({ isOpen, onClose, bookingData, onPaymentSu
                     }`}
                   >
                     <IconComponent
-                      className={`w-5 h-5 ${selectedMethod === method.id ? 'text-pink-600' : 'text-gray-400'}`}
+                      className={`w-5 h-5 shrink-0 ${selectedMethod === method.id ? 'text-pink-600' : 'text-gray-400'}`}
                     />
                     <span className="text-sm font-medium">{method.nama}</span>
                   </button>
@@ -160,17 +245,29 @@ export default function PaymentModal({ isOpen, onClose, bookingData, onPaymentSu
                   : 'bg-gray-200 text-gray-400 cursor-not-allowed'
               }`}
             >
-              {isProcessing ? 'Menyimpan...' : 'Lanjutkan'}
+              {isProcessing ? 'Memproses...' : 'Lanjutkan'}
             </button>
           </>
         ) : (
           <div className="py-2">
             <div className="text-center mb-5">
               <CheckCircle className="w-14 h-14 text-emerald-500 mx-auto mb-2" />
-              <h4 className="text-xl font-bold text-gray-800">Metode Tersimpan</h4>
+              <h4 className="text-xl font-bold text-gray-800">
+                {savedMethod === 'midtrans' && statusBayar === 'lunas'
+                  ? 'Pembayaran Berhasil'
+                  : 'Metode Tersimpan'}
+              </h4>
             </div>
 
-            {savedMethod === 'transfer' ? (
+            {savedMethod === 'midtrans' && (
+              <p className="text-sm text-gray-600 mb-4 text-center">
+                {statusBayar === 'lunas'
+                  ? 'Pembayaranmu sudah diterima dan tercatat Lunas.'
+                  : 'Pembayaranmu sedang diproses. Status akan berubah menjadi Lunas setelah Midtrans mengonfirmasinya.'}
+              </p>
+            )}
+
+            {savedMethod === 'transfer' && (
               <>
                 <p className="text-sm text-gray-600 mb-3">
                   Silakan transfer ke rekening berikut:
@@ -218,7 +315,7 @@ export default function PaymentModal({ isOpen, onClose, bookingData, onPaymentSu
                   </div>
                 </div>
 
-                <p className="text-xs text-gray-500 mb-2">
+                <p className="text-xs text-gray-500 mb-3">
                   Setelah transfer, admin akan memeriksa pembayaranmu. Status berubah menjadi
                   Lunas setelah admin mengonfirmasinya.
                 </p>
@@ -227,7 +324,9 @@ export default function PaymentModal({ isOpen, onClose, bookingData, onPaymentSu
                   Catatan: rekening di atas hanya contoh untuk demo aplikasi.
                 </p>
               </>
-            ) : (
+            )}
+
+            {savedMethod === 'tunai' && (
               <p className="text-sm text-gray-600 mb-4 text-center">
                 Kamu bisa membayar langsung di salon saat datang sesuai jadwal.
               </p>
