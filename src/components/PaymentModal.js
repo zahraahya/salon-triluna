@@ -2,14 +2,19 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CreditCard, Banknote, CheckCircle, X } from 'lucide-react';
+import {
+  CreditCard,
+  CheckCircle,
+  X,
+  Copy,
+  ArrowRight,
+  CalendarDays,
+  Clock3,
+  UserRound,
+  Scissors,
+} from 'lucide-react';
 import { pilihMetodePembayaran } from '@/app/actions/pembayaran';
 import { REKENING } from '@/data/pengaturan';
-
-const paymentMethods = [
-  { id: 'transfer', nama: 'Transfer Bank', icon: CreditCard },
-  { id: 'tunai', nama: 'Bayar di Salon (Tunai)', icon: Banknote },
-];
 
 export default function PaymentModal({
   isOpen,
@@ -17,7 +22,7 @@ export default function PaymentModal({
   bookingData,
   onPaymentSuccess,
 }) {
-  const [selectedMethod, setSelectedMethod] = useState('');
+  const [selectedMethod, setSelectedMethod] = useState('transfer');
   const [savedMethod, setSavedMethod] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +44,7 @@ export default function PaymentModal({
     `Rp ${Number(angka || 0).toLocaleString('id-ID')}`;
 
   const tutup = () => {
-    setSelectedMethod('');
+    setSelectedMethod('transfer');
     setSavedMethod('');
     setError('');
     setTersalin('');
@@ -52,23 +57,18 @@ export default function PaymentModal({
       setTersalin(penanda);
       setTimeout(() => setTersalin(''), 1500);
     } catch {
-      // Bisa disalin secara manual jika clipboard tidak tersedia.
+      setError('Tidak dapat menyalin otomatis. Silakan salin secara manual.');
     }
   };
 
   const handlePay = async () => {
-    if (!selectedMethod) {
-      setError('Silakan pilih metode pembayaran.');
-      return;
-    }
-
     setIsProcessing(true);
     setError('');
 
     try {
       const hasil = await pilihMetodePembayaran({
         reservasi_id: bookingData.reservasiId,
-        metode: selectedMethod,
+        metode: 'transfer',
       });
 
       if (!hasil?.ok) {
@@ -76,8 +76,8 @@ export default function PaymentModal({
         return;
       }
 
-      setSavedMethod(selectedMethod);
-      onPaymentSuccess?.(selectedMethod);
+      setSavedMethod('transfer');
+      onPaymentSuccess?.('transfer');
     } catch (err) {
       console.error('Gagal menyimpan metode pembayaran:', err);
       setError('Terjadi kesalahan. Silakan coba lagi.');
@@ -87,49 +87,65 @@ export default function PaymentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#241817]/60 p-4 backdrop-blur-sm">
+      <div className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#e9ded4] bg-[#fffdf9] p-6 shadow-2xl sm:p-8">
+
         <button
           onClick={tutup}
           aria-label="Tutup"
-          className="absolute right-4 top-4 text-gray-400 transition hover:text-gray-600"
+          className="absolute right-5 top-5 rounded-full p-2 text-[#a18b7e] transition hover:bg-[#f3ebe4] hover:text-[#542e32]"
         >
-          <X className="h-5 w-5" />
+          <X size={19} />
         </button>
 
         {!isDone ? (
           <>
-            <h3 className="mb-1 text-xl font-bold text-gray-800">
-              Metode Pembayaran
-            </h3>
+            <div className="mb-6 pr-8">
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.25em] text-[#a16b61]">
+                Salon Triluna
+              </p>
 
-            <p className="mb-4 text-xs text-gray-500">
-              Pilih cara pembayaran. Admin salon akan mengonfirmasi pembayaranmu.
-            </p>
+              <h3 className="font-serif text-2xl text-[#542e32]">
+                Metode Pembayaran
+              </h3>
 
-            <div className="mb-6 space-y-3 rounded-xl border border-gray-100 bg-gray-50 p-4">
-              <div className="flex justify-between gap-3 text-sm">
-                <span className="text-gray-600">Kode Reservasi</span>
-                <span className="font-semibold text-gray-800">
+              <p className="mt-2 text-xs leading-5 text-[#88766d]">
+                Selesaikan pembayaran reservasi melalui transfer bank.
+                Admin salon akan mengonfirmasi pembayaranmu.
+              </p>
+            </div>
+
+            {/* Ringkasan Reservasi */}
+            <div className="mb-6 rounded-xl border border-[#e9ded4] bg-[#faf6f0] p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3 border-b border-[#e5d9ce] pb-3">
+                <span className="text-xs text-[#88766d]">
+                  Kode Reservasi
+                </span>
+
+                <span className="rounded-md bg-[#f0e6df] px-3 py-1.5 text-xs font-bold tracking-wider text-[#75474a]">
                   {bookingData.reservasiId?.slice(0, 8) || '-'}
                 </span>
               </div>
 
-              <div className="border-t border-gray-200 pt-3">
-                <p className="mb-2 text-sm font-semibold text-gray-700">
-                  Layanan yang dipilih:
-                </p>
+              <div className="py-4">
+                <div className="mb-3 flex items-center gap-2">
+                  <Scissors size={15} className="text-[#8b4b50]" />
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#59443d]">
+                    Layanan yang dipilih
+                  </p>
+                </div>
 
-                <div className="space-y-2">
+                <div className="space-y-3">
                   {daftarLayanan.map((layanan, index) => (
                     <div
                       key={layanan.id || index}
-                      className="flex justify-between gap-3 text-sm"
+                      className="flex items-start justify-between gap-3 text-sm"
                     >
-                      <span className="text-gray-600">
+                      <span className="text-[#88766d]">
                         {index + 1}. {layanan.nama}
                       </span>
-                      <span className="shrink-0 font-medium text-gray-800">
+
+                      <span className="shrink-0 font-medium text-[#49332e]">
                         {formatRupiah(layanan.harga)}
                       </span>
                     </div>
@@ -137,78 +153,82 @@ export default function PaymentModal({
                 </div>
               </div>
 
-              <div className="flex justify-between gap-3 border-t border-gray-200 pt-3 text-sm">
-                <span className="text-gray-600">Stylist</span>
-                <span className="font-semibold text-gray-800">
-                  {bookingData.staf?.nama || '-'}
-                </span>
+              <div className="space-y-3 border-t border-[#e5d9ce] py-4">
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="flex items-center gap-2 text-[#88766d]">
+                    <UserRound size={14} />
+                    Stylist
+                  </span>
+                  <span className="font-semibold text-[#49332e]">
+                    {bookingData.staf?.nama || '-'}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="flex items-center gap-2 text-[#88766d]">
+                    <CalendarDays size={14} />
+                    Tanggal
+                  </span>
+                  <span className="font-semibold text-[#49332e]">
+                    {bookingData.tanggal || '-'}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="flex items-center gap-2 text-[#88766d]">
+                    <Clock3 size={14} />
+                    Jam
+                  </span>
+                  <span className="font-semibold text-[#49332e]">
+                    {bookingData.jamMulai || '-'} WIB
+                  </span>
+                </div>
               </div>
 
-              <div className="flex justify-between gap-3 text-sm">
-                <span className="text-gray-600">Tanggal</span>
-                <span className="font-semibold text-gray-800">
-                  {bookingData.tanggal || '-'}
-                </span>
-              </div>
+              <div className="flex items-center justify-between gap-3 border-t border-[#d9c7bb] pt-4">
+                <div>
+                  <p className="text-xs font-semibold text-[#59443d]">
+                    Total Pembayaran
+                  </p>
+                  <p className="mt-1 text-[10px] text-[#a18b7e]">
+                    Pembayaran penuh
+                  </p>
+                </div>
 
-              <div className="flex justify-between gap-3 text-sm">
-                <span className="text-gray-600">Jam</span>
-                <span className="font-semibold text-gray-800">
-                  {bookingData.jamMulai || '-'} WIB
-                </span>
-              </div>
-
-              <div className="flex justify-between gap-3 border-t border-gray-200 pt-3">
-                <span className="text-sm font-bold text-gray-800">
-                  Total Biaya
-                </span>
-                <span className="text-lg font-extrabold text-pink-600">
+                <span className="font-serif text-xl font-bold text-[#8b4b50]">
                   {formatRupiah(total)}
                 </span>
               </div>
             </div>
 
-            <div className="mb-4 space-y-3">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-gray-600">
-                Pilih Metode Pembayaran
-              </label>
+            {/* Metode Pembayaran */}
+            <div className="mb-5">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#59443d]">
+                Metode Pembayaran
+              </p>
 
-              {paymentMethods.map((method) => {
-                const IconComponent = method.icon;
+              <div className="flex items-center gap-4 rounded-xl border border-[#8b4b50] bg-[#f7efeb] p-4 ring-1 ring-[#8b4b50]/20">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#eadbd4] text-[#75474a]">
+                  <CreditCard size={21} />
+                </div>
 
-                return (
-                  <button
-                    type="button"
-                    key={method.id}
-                    onClick={() => {
-                      setSelectedMethod(method.id);
-                      setError('');
-                    }}
-                    className={`flex w-full items-center gap-3 rounded-xl border p-3.5 text-left transition ${
-                      selectedMethod === method.id
-                        ? 'border-pink-500 bg-pink-50/50 text-pink-700 ring-1 ring-pink-500'
-                        : 'border-gray-200 text-gray-700 hover:border-gray-300'
-                    }`}
-                  >
-                    <IconComponent
-                      className={`h-5 w-5 ${
-                        selectedMethod === method.id
-                          ? 'text-pink-600'
-                          : 'text-gray-400'
-                      }`}
-                    />
-                    <span className="text-sm font-medium">
-                      {method.nama}
-                    </span>
-                  </button>
-                );
-              })}
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-[#542e32]">
+                    Transfer Bank
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#88766d]">
+                    Transfer ke rekening resmi Salon Triluna
+                  </p>
+                </div>
+
+                <CheckCircle size={19} className="shrink-0 text-[#8b4b50]" />
+              </div>
             </div>
 
             {error && (
               <div
                 role="alert"
-                className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+                className="mb-4 rounded-lg border border-[#e7c9c5] bg-[#fbefed] p-3 text-xs text-[#984e4b]"
               >
                 {error}
               </div>
@@ -217,98 +237,140 @@ export default function PaymentModal({
             <button
               type="button"
               onClick={handlePay}
-              disabled={isProcessing || !selectedMethod}
-              className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition ${
-                selectedMethod && !isProcessing
-                  ? 'bg-pink-500 text-white shadow-md hover:bg-pink-600'
-                  : 'cursor-not-allowed bg-gray-200 text-gray-400'
-              }`}
+              disabled={isProcessing}
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#542e32] py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#704247] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isProcessing ? 'Menyimpan...' : 'Lanjutkan'}
+              {isProcessing ? (
+                'Memproses...'
+              ) : (
+                <>
+                  Lanjutkan
+                  <ArrowRight size={16} />
+                </>
+              )}
             </button>
+
+            <p className="mt-4 text-center text-[10px] leading-5 text-[#a18b7e]">
+              Pastikan detail reservasi sudah benar sebelum melanjutkan.
+            </p>
           </>
         ) : (
-          <div className="py-2">
-            <div className="mb-5 text-center">
-              <CheckCircle className="mx-auto mb-2 h-14 w-14 text-emerald-500" />
-              <h4 className="text-xl font-bold text-gray-800">
+          <div className="py-3">
+            <div className="mb-6 text-center">
+              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#edf1e9] text-[#647b58]">
+                <CheckCircle size={34} strokeWidth={1.5} />
+              </div>
+
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.25em] text-[#a16b61]">
+                Salon Triluna
+              </p>
+
+              <h4 className="font-serif text-2xl text-[#542e32]">
                 Metode Tersimpan
               </h4>
+
+              <p className="mt-2 text-xs leading-5 text-[#88766d]">
+                Silakan lakukan pembayaran sesuai informasi rekening berikut.
+              </p>
             </div>
 
-            {savedMethod === 'transfer' ? (
-              <>
-                <p className="mb-3 text-sm text-gray-600">
-                  Silakan transfer ke rekening berikut:
-                </p>
+            <div className="mb-5 rounded-xl border border-[#e9ded4] bg-[#faf6f0] p-5">
+              <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-[#59443d]">
+                Informasi Rekening
+              </p>
 
-                <div className="mb-4 space-y-3 rounded-xl border border-gray-100 bg-gray-50 p-4">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-500">Bank</span>
-                    <span className="font-semibold text-gray-800">
-                      {REKENING.bank}
-                    </span>
-                  </div>
+              <div className="space-y-4">
+                <div className="flex justify-between gap-3 text-sm">
+                  <span className="text-[#88766d]">Bank</span>
+                  <span className="font-semibold text-[#49332e]">
+                    {REKENING.bank}
+                  </span>
+                </div>
 
-                  <div className="flex items-center justify-between gap-3 text-sm">
-                    <span className="text-gray-500">No. Rekening</span>
-                    <span className="flex items-center gap-2">
-                      <span className="font-bold tracking-wide text-gray-800">
-                        {REKENING.nomor}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => salin(REKENING.nomor, 'nomor')}
-                        className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-pink-600 transition hover:bg-pink-50"
-                      >
-                        {tersalin === 'nomor' ? 'Tersalin' : 'Salin'}
-                      </button>
-                    </span>
-                  </div>
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-[#88766d]">No. Rekening</span>
 
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-500">Atas Nama</span>
-                    <span className="font-semibold text-gray-800">
-                      {REKENING.atasNama}
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold tracking-wide text-[#49332e]">
+                      {REKENING.nomor}
                     </span>
-                  </div>
 
-                  <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-3 text-sm">
-                    <span className="text-gray-500">Nominal</span>
-                    <span className="flex items-center gap-2">
-                      <span className="font-extrabold text-pink-600">
-                        {formatRupiah(total)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => salin(String(total), 'nominal')}
-                        className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-pink-600 transition hover:bg-pink-50"
-                      >
-                        {tersalin === 'nominal' ? 'Tersalin' : 'Salin'}
-                      </button>
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => salin(REKENING.nomor, 'nomor')}
+                      aria-label="Salin nomor rekening"
+                      className="rounded-lg border border-[#dfd1c6] bg-white p-2 text-[#8b4b50] transition hover:bg-[#f3ebe4]"
+                    >
+                      {tersalin === 'nomor' ? (
+                        <CheckCircle size={15} />
+                      ) : (
+                        <Copy size={15} />
+                      )}
+                    </button>
                   </div>
                 </div>
 
-                <p className="mb-2 text-xs text-gray-500">
-                  Setelah transfer, admin akan memeriksa pembayaranmu. Status
-                  berubah menjadi Lunas setelah admin mengonfirmasinya.
-                </p>
+                <div className="flex justify-between gap-3 text-sm">
+                  <span className="text-[#88766d]">Atas Nama</span>
+                  <span className="text-right font-semibold text-[#49332e]">
+                    {REKENING.atasNama}
+                  </span>
+                </div>
+              </div>
 
-                <p className="mb-4 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-700">
-                  Catatan: rekening di atas hanya contoh untuk demo aplikasi.
-                </p>
-              </>
-            ) : (
-              <p className="mb-4 text-center text-sm text-gray-600">
-                Kamu bisa membayar langsung di salon saat datang sesuai jadwal.
+              <div className="mt-5 border-t border-[#e5d9ce] pt-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-[#59443d]">
+                      Total Transfer
+                    </p>
+                    <p className="mt-1 text-[10px] text-[#a18b7e]">
+                      Sesuai total reservasi
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="font-serif text-lg font-bold text-[#8b4b50]">
+                      {formatRupiah(total)}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => salin(String(total), 'nominal')}
+                      aria-label="Salin nominal pembayaran"
+                      className="rounded-lg border border-[#dfd1c6] bg-white p-2 text-[#8b4b50] transition hover:bg-[#f3ebe4]"
+                    >
+                      {tersalin === 'nominal' ? (
+                        <CheckCircle size={15} />
+                      ) : (
+                        <Copy size={15} />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mb-5 rounded-xl border border-[#eadfc9] bg-[#faf5e9] p-4">
+              <p className="text-xs font-semibold text-[#795f38]">
+                Informasi Pembayaran
               </p>
-            )}
+
+              <p className="mt-2 text-xs leading-5 text-[#8b7654]">
+                Setelah melakukan transfer, admin akan memeriksa pembayaranmu.
+                Status pembayaran akan berubah menjadi Lunas setelah admin
+                mengonfirmasinya.
+              </p>
+            </div>
+
+            <p className="mb-5 text-center text-[10px] leading-5 text-[#a18b7e]">
+              Catatan: rekening di atas hanya contoh untuk demo aplikasi.
+            </p>
 
             <button
               type="button"
               onClick={tutup}
-              className="w-full rounded-xl bg-pink-500 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-pink-600"
+              className="w-full rounded-full bg-[#542e32] py-3.5 text-sm font-semibold text-white transition hover:bg-[#704247]"
             >
               Selesai
             </button>
