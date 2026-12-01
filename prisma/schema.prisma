@@ -41,14 +41,15 @@ model langganan_notifikasi {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model layanan {
-  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  nama         String         @unique
-  deskripsi    String?
-  harga        Int
-  durasi_menit Int
-  aktif        Boolean        @default(true)
-  reservasi    reservasi[]
-  staf_layanan staf_layanan[]
+  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nama              String              @unique
+  deskripsi         String?
+  harga             Int
+  durasi_menit      Int
+  aktif             Boolean             @default(true)
+  reservasi         reservasi[]
+  staf_layanan      staf_layanan[]
+  reservasi_layanan reservasi_layanan[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -85,20 +86,21 @@ model pengguna {
 /// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model reservasi {
-  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  pelanggan_id String       @db.Uuid
-  staf_id      String       @db.Uuid
-  layanan_id   String       @db.Uuid
-  tanggal      DateTime     @db.Date
-  jam_mulai    DateTime     @db.Time(6)
-  jam_selesai  DateTime     @db.Time(6)
-  status       String       @default("menunggu")
-  total_biaya  Int
-  dibuat_pada  DateTime     @default(now()) @db.Timestamptz(6)
-  pembayaran   pembayaran[]
-  layanan      layanan      @relation(fields: [layanan_id], references: [id], onUpdate: NoAction)
-  pengguna     pengguna     @relation(fields: [pelanggan_id], references: [id], onUpdate: NoAction)
-  staf         staf         @relation(fields: [staf_id], references: [id], onUpdate: NoAction)
+  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pelanggan_id      String              @db.Uuid
+  staf_id           String              @db.Uuid
+  layanan_id        String              @db.Uuid
+  tanggal           DateTime            @db.Date
+  jam_mulai         DateTime            @db.Time(6)
+  jam_selesai       DateTime            @db.Time(6)
+  status            String              @default("menunggu")
+  total_biaya       Int
+  dibuat_pada       DateTime            @default(now()) @db.Timestamptz(6)
+  pembayaran        pembayaran[]
+  layanan           layanan             @relation(fields: [layanan_id], references: [id], onUpdate: NoAction)
+  pengguna          pengguna            @relation(fields: [pelanggan_id], references: [id], onUpdate: NoAction)
+  staf              staf                @relation(fields: [staf_id], references: [id], onUpdate: NoAction)
+  reservasi_layanan reservasi_layanan[]
 
   @@index([pelanggan_id], map: "idx_reservasi_pelanggan")
   @@index([staf_id, tanggal], map: "idx_reservasi_staf_tgl")
@@ -126,4 +128,18 @@ model staf_layanan {
   staf       staf    @relation(fields: [staf_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([staf_id, layanan_id])
+}
+
+model reservasi_layanan {
+  id           String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reservasi_id String @db.Uuid
+  layanan_id   String @db.Uuid
+  harga        Int
+  durasi_menit Int
+
+  reservasi reservasi @relation(fields: [reservasi_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  layanan   layanan   @relation(fields: [layanan_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([reservasi_id, layanan_id])
+  @@index([layanan_id], map: "idx_reservasi_layanan_layanan")
 }

@@ -27,13 +27,16 @@ type LayananBooking = {
 };
 
 function normalisasiIds(ids: string | string[]) {
-  return [...new Set(
-    (Array.isArray(ids) ? ids : [ids]).filter(Boolean)
-  )];
+  return [...new Set((Array.isArray(ids) ? ids : [ids]).filter(Boolean))];
 }
 
-/** Mengambil layanan aktif dan menghitung total harga serta durasi dari database. */
-async function ambilLayananAktif(ids: string[]): Promise<LayananBooking[]> {
+/**
+ * Mengambil layanan aktif dari database.
+ * Harga dan durasi selalu diambil dari database.
+ */
+async function ambilLayananAktif(
+  ids: string[]
+): Promise<LayananBooking[]> {
   return prisma.layanan.findMany({
     where: {
       id: { in: ids },
@@ -48,11 +51,13 @@ async function ambilLayananAktif(ids: string[]): Promise<LayananBooking[]> {
   });
 }
 
-/** Memeriksa apakah staf mampu mengerjakan semua layanan. */
+/** Memastikan staf melayani seluruh layanan yang dipilih. */
 async function stafBisaMelayani(
   stafId: string,
   layananIds: string[]
 ) {
+  if (layananIds.length === 0) return false;
+
   const jumlahCocok = await prisma.staf_layanan.count({
     where: {
       staf_id: stafId,
@@ -63,7 +68,7 @@ async function stafBisaMelayani(
   return jumlahCocok === layananIds.length;
 }
 
-/** Mengecek jadwal kerja dan bentrok reservasi. */
+/** Memeriksa jam kerja dan bentrok jadwal reservasi. */
 async function periksaJadwal(
   stafId: string,
   tanggal: string,
@@ -71,7 +76,6 @@ async function periksaJadwal(
   durasiTotal: number
 ): Promise<string | null> {
   const selesai = mulai + durasiTotal;
-
   const now = sekarangWIB();
 
   if (tanggal < now.tanggal) {
@@ -120,7 +124,7 @@ async function periksaJadwal(
   return null;
 }
 
-/** Membuat satu reservasi dengan beberapa detail layanan. */
+/** Membuat reservasi dengan satu atau beberapa layanan. */
 export async function buatReservasi(input: unknown) {
   const session = await getSession();
 
@@ -138,6 +142,11 @@ export async function buatReservasi(input: unknown) {
   const parsed = reservasiSchema.safeParse(input);
 
   if (!parsed.success) {
+    console.error(
+      "[RESERVASI] Validasi input gagal:",
+      parsed.error.flatten()
+    );
+
     return {
       ok: false,
       error: "Data tidak valid",
@@ -148,56 +157,76 @@ export async function buatReservasi(input: unknown) {
   const { layanan_ids, staf_id, tanggal, jam_mulai } = parsed.data;
   const layananIds = normalisasiIds(layanan_ids);
 
-  const layanan = await ambilLayananAktif(layananIds);
-
-  if (layanan.length !== layananIds.length) {
+  if (layananIds.length === 0) {
     return {
       ok: false,
-      error: "Salah satu layanan tidak tersedia. Silakan pilih ulang",
+      error: "Pilih minimal satu layanan.",
     } as const;
-  }
-
-  const bisaMelayani = await stafBisaMelayani(staf_id, layananIds);
-
-  if (!bisaMelayani) {
-    return {
-      ok: false,
-      error: "Staf yang dipilih tidak melayani semua layanan tersebut",
-    } as const;
-  }
-
-  const totalBiaya = layanan.reduce((total, item) => total + item.harga, 0);
-  const totalDurasi = layanan.reduce(
-    (total, item) => total + item.durasi_menit,
-    0
-  );
-
-  const mulai = parseJam(jam_mulai);
-
-  const pesanJadwal = await periksaJadwal(
-    staf_id,
-    tanggal,
-    mulai,
-    totalDurasi
-  );
-
-  if (pesanJadwal) {
-    return { ok: false, error: pesanJadwal } as const;
   }
 
   try {
+    const layanan = await ambilLayananAktif(layananIds);
+
+    if (
+      layanan.length !== layananIds.length ||
+      layanan.some(
+        (item) => item.durasi_menit <= 0 || item.harga < 0
+      )
+    ) {
+      return {
+        ok: false as const,
+        error: "Ada layanan yang tidak tersedia atau datanya tidak valid.",
+      };
+    }
+
+    const bisaMelayani = await stafBisaMelayani(staf_id, layananIds);
+
+    if (!bisaMelayani) {
+      return {
+        ok: false as const,
+        error: "Staf yang dipilih tidak melayani semua layanan tersebut.",
+      };
+    }
+
+    const totalBiaya = layanan.reduce(
+      (total, item) => total + item.harga,
+      0
+    );
+
+    const totalDurasi = layanan.reduce(
+      (total, item) => total + item.durasi_menit,
+      0
+    );
+
+    const mulai = parseJam(jam_mulai);
+
+    const pesanJadwal = await periksaJadwal(
+      staf_id,
+      tanggal,
+      mulai,
+      totalDurasi
+    );
+
+    if (pesanJadwal) {
+      return { ok: false as const, error: pesanJadwal };
+    }
+
     const hasil = await prisma.$transaction(async (tx) => {
       const reservasi = await tx.reservasi.create({
         data: {
           pelanggan_id: session.userId,
           staf_id,
-          // Kolom lama tetap diisi agar kompatibel dengan data dan fitur lama.
-          layanan_id: layananIds[0],
+          // Pertahankan kolom layanan lama untuk kompatibilitas.
+          layanan_id: layanan[0].id,
           tanggal: tanggalKeDate(tanggal),
           jam_mulai: menitKeTime(mulai),
           jam_selesai: menitKeTime(mulai + totalDurasi),
           status: STATUS_AWAL,
           total_biaya: totalBiaya,
+        },
+        select: {
+          id: true,
+          total_biaya: true,
         },
       });
 
@@ -214,36 +243,54 @@ export async function buatReservasi(input: unknown) {
     });
 
     return {
-      ok: true,
+      ok: true as const,
       data: {
         id: hasil.id,
-        total_biaya: totalBiaya,
+        total_biaya: hasil.total_biaya,
         total_durasi: totalDurasi,
       },
-    } as const;
-  } catch (e: any) {
-    const teks = `${e?.message ?? ""} ${JSON.stringify(e?.meta ?? {})} ${e?.code ?? ""}`;
+    };
+  } catch (e: unknown) {
+    const error = e as {
+      message?: string;
+      code?: string;
+      meta?: unknown;
+      stack?: string;
+      name?: string;
+    };
+
+    console.error("[RESERVASI] Gagal menyimpan reservasi", {
+      name: error?.name,
+      message: error?.message,
+      code: error?.code,
+      meta: error?.meta,
+      stack: error?.stack,
+    });
+
+    const detail = [
+      error?.message ?? "",
+      error?.code ?? "",
+      JSON.stringify(error?.meta ?? {}),
+    ].join(" ");
 
     if (
-      teks.includes("reservasi_tanpa_bentrok") ||
-      teks.includes("23P01")
+      detail.includes("reservasi_tanpa_bentrok") ||
+      detail.includes("23P01")
     ) {
       return {
-        ok: false,
-        error: "Jadwal baru saja diambil orang lain, pilih jam lain",
-      } as const;
+        ok: false as const,
+        error: "Jadwal baru saja diambil orang lain, pilih jam lain.",
+      };
     }
 
-    console.error("Gagal membuat reservasi:", e);
-
     return {
-      ok: false,
-      error: "Gagal membuat reservasi. Silakan coba lagi",
-    } as const;
+      ok: false as const,
+      error: "Gagal membuat reservasi. Silakan coba lagi.",
+    };
   }
 }
 
-/** Menghasilkan slot yang tersedia berdasarkan total durasi layanan. */
+/** Menghasilkan slot tersedia berdasarkan total durasi semua layanan. */
 export async function slotTersedia(
   stafId: string,
   layananInput: string | string[],
@@ -259,101 +306,121 @@ export async function slotTersedia(
     .pick({ staf_id: true, tanggal: true })
     .safeParse({ staf_id: stafId, tanggal });
 
-  if (!cek.success) return [] as string[];
+  if (!cek.success) {
+    return [] as string[];
+  }
 
   const layananIds = normalisasiIds(layananInput);
-
   const cekIds = reservasiSchema.shape.layanan_ids.safeParse(layananIds);
 
   if (!cekIds.success || layananIds.length === 0) {
     return [] as string[];
   }
 
-  const layanan = await ambilLayananAktif(layananIds);
+  try {
+    const layanan = await ambilLayananAktif(layananIds);
 
-  if (layanan.length !== layananIds.length) {
-    return [] as string[];
-  }
-
-  const bisaMelayani = await stafBisaMelayani(stafId, layananIds);
-
-  if (!bisaMelayani) return [] as string[];
-
-  const durasiTotal = layanan.reduce(
-    (total, item) => total + item.durasi_menit,
-    0
-  );
-
-  const jadwal = await prisma.jam_kerja_staf.findUnique({
-    where: {
-      staf_id_hari: {
-        staf_id: stafId,
-        hari: hariDariTanggal(tanggal),
-      },
-    },
-  });
-
-  if (!jadwal) return [] as string[];
-
-  const terisi = await prisma.reservasi.findMany({
-    where: {
-      staf_id: stafId,
-      tanggal: tanggalKeDate(tanggal),
-      status: { not: STATUS_BATAL },
-    },
-    select: {
-      jam_mulai: true,
-      jam_selesai: true,
-    },
-  });
-
-  const now = sekarangWIB();
-  const buka = timeKeMenit(jadwal.jam_mulai);
-  const tutup = timeKeMenit(jadwal.jam_selesai);
-  const hasil: string[] = [];
-
-  if (tanggal < now.tanggal) return hasil;
-
-  for (
-    let menit = buka;
-    menit + durasiTotal <= tutup;
-    menit += LANGKAH_SLOT_MENIT
-  ) {
-    if (tanggal === now.tanggal && menit <= now.menit) {
-      continue;
+    if (
+      layanan.length !== layananIds.length ||
+      layanan.some((item) => item.durasi_menit <= 0)
+    ) {
+      return [] as string[];
     }
 
-    const selesai = menit + durasiTotal;
+    const bisaMelayani = await stafBisaMelayani(stafId, layananIds);
 
-    const bentrok = terisi.some((reservasi) => {
-      const mulaiTerisi = timeKeMenit(reservasi.jam_mulai);
-      const selesaiTerisi = timeKeMenit(reservasi.jam_selesai);
+    if (!bisaMelayani) {
+      return [] as string[];
+    }
 
-      return mulaiTerisi < selesai && selesaiTerisi > menit;
+    const durasiTotal = layanan.reduce(
+      (total, item) => total + item.durasi_menit,
+      0
+    );
+
+    const jadwal = await prisma.jam_kerja_staf.findUnique({
+      where: {
+        staf_id_hari: {
+          staf_id: stafId,
+          hari: hariDariTanggal(tanggal),
+        },
+      },
     });
 
-    if (!bentrok) {
-      hasil.push(formatJam(menit));
+    if (!jadwal) {
+      return [] as string[];
     }
-  }
 
-  return hasil;
+    const terisi = await prisma.reservasi.findMany({
+      where: {
+        staf_id: stafId,
+        tanggal: tanggalKeDate(tanggal),
+        status: { not: STATUS_BATAL },
+      },
+      select: {
+        jam_mulai: true,
+        jam_selesai: true,
+      },
+    });
+
+    const now = sekarangWIB();
+    const buka = timeKeMenit(jadwal.jam_mulai);
+    const tutup = timeKeMenit(jadwal.jam_selesai);
+    const hasil: string[] = [];
+
+    if (tanggal < now.tanggal) {
+      return hasil;
+    }
+
+    for (
+      let menit = buka;
+      menit + durasiTotal <= tutup;
+      menit += LANGKAH_SLOT_MENIT
+    ) {
+      if (tanggal === now.tanggal && menit <= now.menit) {
+        continue;
+      }
+
+      const selesai = menit + durasiTotal;
+
+      const bentrok = terisi.some((reservasi) => {
+        const mulaiTerisi = timeKeMenit(reservasi.jam_mulai);
+        const selesaiTerisi = timeKeMenit(reservasi.jam_selesai);
+
+        return mulaiTerisi < selesai && selesaiTerisi > menit;
+      });
+
+      if (!bentrok) {
+        hasil.push(formatJam(menit));
+      }
+    }
+
+    return hasil;
+  } catch (e) {
+    console.error("[RESERVASI] Gagal memeriksa slot:", e);
+    return [] as string[];
+  }
 }
 
-/** Mengambil daftar reservasi milik pelanggan, termasuk rincian layanan. */
+/** Mengambil riwayat reservasi beserta seluruh layanan yang dipesan. */
 export async function reservasiSaya() {
   const session = await getSession();
 
-  if (!session) return [];
+  if (!session || session.jenisAkun !== "pelanggan") {
+    return [];
+  }
 
   const list = await prisma.reservasi.findMany({
-    where: { pelanggan_id: session.userId },
+    where: {
+      pelanggan_id: session.userId,
+    },
     include: {
       layanan: {
         select: {
           id: true,
           nama: true,
           harga: true,
+          durasi_menit: true,
         },
       },
       reservasi_layanan: {
@@ -362,12 +429,16 @@ export async function reservasiSaya() {
             select: {
               id: true,
               nama: true,
+              harga: true,
+              durasi_menit: true,
             },
           },
         },
       },
       staf: {
-        select: { nama: true },
+        select: {
+          nama: true,
+        },
       },
     },
     orderBy: [
@@ -377,21 +448,22 @@ export async function reservasiSaya() {
   });
 
   return list.map((r) => {
-    const layananList = r.reservasi_layanan.length
-      ? r.reservasi_layanan.map((detail) => ({
-          id: detail.layanan_id,
-          nama: detail.layanan.nama,
-          harga: detail.harga,
-          durasi_menit: detail.durasi_menit,
-        }))
-      : [
-          {
-            id: r.layanan.id,
-            nama: r.layanan.nama,
-            harga: r.layanan.harga,
-            durasi_menit: 0,
-          },
-        ];
+    const layananList =
+      r.reservasi_layanan.length > 0
+        ? r.reservasi_layanan.map((item) => ({
+            id: item.layanan.id,
+            nama: item.layanan.nama,
+            harga: item.harga,
+            durasi_menit: item.durasi_menit,
+          }))
+        : [
+            {
+              id: r.layanan.id,
+              nama: r.layanan.nama,
+              harga: r.layanan.harga,
+              durasi_menit: r.layanan.durasi_menit,
+            },
+          ];
 
     return {
       id: r.id,
