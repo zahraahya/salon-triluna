@@ -1,180 +1,129 @@
-
-"use server";
-
-import { z } from "zod";
-import { prisma } from "@/lib/db";
-import { butuhRole, dataTidakValid } from "@/lib/guard";
-
-const METODE = ["tunai", "transfer"] as const;
-
-const pilihMetodeSchema = z.object({
-  reservasi_id: z.string().uuid(),
-  metode: z.enum(METODE),
-});
-
-const catatPembayaranSchema = z.object({
-  reservasi_id: z.string().uuid(),
-});
-
-/**
- * Pelanggan memilih metode pembayaran.
- */
-export async function pilihMetodePembayaran(input: unknown) {
-  const a = await butuhRole("pelanggan");
-  if (!a.ok) return a;
-
-  const p = pilihMetodeSchema.safeParse(input);
-  if (!p.success) return dataTidakValid(p.error);
-
-  const { reservasi_id, metode } = p.data;
-
-  const reservasi = await prisma.reservasi.findUnique({
-    where: { id: reservasi_id },
-    select: {
-      pelanggan_id: true,
-      total_biaya: true,
-      status: true,
-    },
-  });
-
-  if (
-    !reservasi ||
-    reservasi.pelanggan_id !== a.session.userId
-  ) {
-    return {
-      ok: false as const,
-      error: "Reservasi tidak ditemukan.",
-    };
-  }
-
-  if (
-    reservasi.status === "dibatalkan" ||
-    reservasi.status === "selesai"
-  ) {
-    return {
-      ok: false as const,
-      error: "Reservasi ini sudah tidak aktif.",
-    };
-  }
-
-  const pembayaran = await prisma.pembayaran.findMany({
-    where: { reservasi_id },
-  });
-
-  if (pembayaran.some((item) => item.status === "lunas")) {
-    return {
-      ok: false as const,
-      error: "Reservasi ini sudah dibayar.",
-    };
-  }
-
-  const pembayaranMenunggu = pembayaran.find(
-    (item) => item.status === "belum_bayar"
-  );
-
-  if (pembayaranMenunggu) {
-    await prisma.pembayaran.update({
-      where: { id: pembayaranMenunggu.id },
-      data: { metode },
-    });
-  } else {
-    await prisma.pembayaran.create({
-      data: {
-        reservasi_id,
-        jumlah: reservasi.total_biaya,
-        metode,
-        status: "belum_bayar",
-      },
-    });
-  }
-
-  return {
-    ok: true as const,
-    data: null,
-  };
+generator client {
+  provider = "prisma-client-js"
 }
 
-/**
- * Admin menandai pembayaran sebagai lunas.
- * Digunakan untuk fitur Mark as Paid.
- */
-export async function catatPembayaran(input: unknown) {
-  const a = await butuhRole("admin");
-  if (!a.ok) return a;
+datasource db {
+  provider = "postgresql"
+}
 
-  const p = catatPembayaranSchema.safeParse(input);
-  if (!p.success) return dataTidakValid(p.error);
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model galeri {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  foto_url   String
+  keterangan String?
+}
 
-  const { reservasi_id } = p.data;
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model jam_kerja_staf {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  staf_id     String   @db.Uuid
+  hari        Int      @db.SmallInt
+  jam_mulai   DateTime @db.Time(6)
+  jam_selesai DateTime @db.Time(6)
+  staf        staf     @relation(fields: [staf_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
-  const reservasi = await prisma.reservasi.findUnique({
-    where: { id: reservasi_id },
-    select: {
-      id: true,
-      status: true,
-    },
-  });
+  @@unique([staf_id, hari])
+}
 
-  if (!reservasi) {
-    return {
-      ok: false as const,
-      error: "Reservasi tidak ditemukan.",
-    };
-  }
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model langganan_notifikasi {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pengguna_id     String   @db.Uuid
+  endpoint        String   @unique
+  kunci_langganan Json
+  pengguna        pengguna @relation(fields: [pengguna_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
-  if (
-    reservasi.status === "dibatalkan" ||
-    reservasi.status === "selesai"
-  ) {
-    return {
-      ok: false as const,
-      error: "Reservasi ini sudah tidak aktif.",
-    };
-  }
+  @@index([pengguna_id], map: "idx_langganan_pengguna")
+}
 
-  const pembayaran = await prisma.pembayaran.findMany({
-    where: { reservasi_id },
-  });
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model layanan {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nama         String         @unique
+  deskripsi    String?
+  harga        Int
+  durasi_menit Int
+  aktif        Boolean        @default(true)
+  reservasi    reservasi[]
+  staf_layanan staf_layanan[]
+}
 
-  if (pembayaran.length === 0) {
-    return {
-      ok: false as const,
-      error: "Data pembayaran belum tersedia. Pelanggan harus memilih metode pembayaran terlebih dahulu.",
-    };
-  }
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model pembayaran {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reservasi_id String    @db.Uuid
+  jumlah       Int
+  metode       String
+  status       String    @default("belum_bayar")
+  dibayar_pada DateTime? @db.Timestamptz(6)
+  reservasi    reservasi @relation(fields: [reservasi_id], references: [id], onUpdate: NoAction)
 
-  const sudahLunas = pembayaran.some(
-    (item) => item.status === "lunas"
-  );
+  @@index([reservasi_id], map: "idx_pembayaran_reservasi")
+}
 
-  if (sudahLunas) {
-    return {
-      ok: false as const,
-      error: "Pembayaran sudah berstatus lunas.",
-    };
-  }
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model pengguna {
+  id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nama                 String
+  email                String                 @unique
+  password_hash        String
+  jenis_kelamin        String
+  no_hp                String?
+  jenis_akun           String                 @default("pelanggan")
+  dibuat_pada          DateTime               @default(now()) @db.Timestamptz(6)
+  langganan_notifikasi langganan_notifikasi[]
+  reservasi            reservasi[]
+  staf                 staf?
+}
 
-  const pembayaranMenunggu = pembayaran.find(
-    (item) => item.status === "belum_bayar"
-  );
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model reservasi {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pelanggan_id String       @db.Uuid
+  staf_id      String       @db.Uuid
+  layanan_id   String       @db.Uuid
+  tanggal      DateTime     @db.Date
+  jam_mulai    DateTime     @db.Time(6)
+  jam_selesai  DateTime     @db.Time(6)
+  status       String       @default("menunggu")
+  total_biaya  Int
+  dibuat_pada  DateTime     @default(now()) @db.Timestamptz(6)
+  pembayaran   pembayaran[]
+  layanan      layanan      @relation(fields: [layanan_id], references: [id], onUpdate: NoAction)
+  pengguna     pengguna     @relation(fields: [pelanggan_id], references: [id], onUpdate: NoAction)
+  staf         staf         @relation(fields: [staf_id], references: [id], onUpdate: NoAction)
 
-  if (!pembayaranMenunggu) {
-    return {
-      ok: false as const,
-      error: "Status pembayaran tidak valid.",
-    };
-  }
+  @@index([pelanggan_id], map: "idx_reservasi_pelanggan")
+  @@index([staf_id, tanggal], map: "idx_reservasi_staf_tgl")
+  @@index([status], map: "idx_reservasi_status")
+}
 
-  await prisma.pembayaran.update({
-    where: { id: pembayaranMenunggu.id },
-    data: {
-      status: "lunas",
-      dibayar_pada: new Date(),
-    },
-  });
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model staf {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pengguna_id    String           @unique @db.Uuid
+  nama           String
+  foto_url       String?
+  jam_kerja_staf jam_kerja_staf[]
+  reservasi      reservasi[]
+  pengguna       pengguna         @relation(fields: [pengguna_id], references: [id], onUpdate: NoAction)
+  staf_layanan   staf_layanan[]
+}
 
-  return {
-    ok: true as const,
-    data: null,
-  };
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model staf_layanan {
+  staf_id    String  @db.Uuid
+  layanan_id String  @db.Uuid
+  layanan    layanan @relation(fields: [layanan_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  staf       staf    @relation(fields: [staf_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([staf_id, layanan_id])
 }
