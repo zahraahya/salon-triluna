@@ -147,7 +147,6 @@ export async function catatPembayaran(input: unknown) {
 
   const pembayaran = await prisma.pembayaran.findFirst({
     where: { reservasi_id },
-    orderBy: { created_at: "desc" },
   });
 
   if (!pembayaran) {

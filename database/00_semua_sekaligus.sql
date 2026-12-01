@@ -391,3 +391,17 @@ SELECT 'Tugas 4 Seed', 'Ada akun uji untuk 3 jenis akun (pelanggan, staf, admin)
        CASE WHEN count(DISTINCT jenis_akun) = 3 THEN 'LULUS' ELSE 'GAGAL' END FROM pengguna;
 
 SELECT no, tugas, pengecekan, status FROM hasil ORDER BY no;
+
+-- ==========================================
+-- PENAMBAHAN FOTO LAYANAN
+-- ==========================================
+
+-- Menambahkan kolom untuk menyimpan URL foto layanan
+ALTER TABLE public.layanan
+ADD COLUMN IF NOT EXISTS foto_url TEXT;
+
+-- Membuat bucket Supabase Storage untuk foto layanan
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('layanan', 'layanan', true)
+ON CONFLICT (id)
+DO UPDATE SET public = true;
