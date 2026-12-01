@@ -44,6 +44,7 @@ model layanan {
   id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   nama              String              @unique
   deskripsi         String?
+  foto_url          String?
   harga             Int
   durasi_menit      Int
   aktif             Boolean             @default(true)
