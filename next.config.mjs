@@ -9,6 +9,14 @@ const nextConfig = {
       },
     },
   },
+  images: {
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'yiievparzwpytkzzehuv.supabase.co',
+      },
+    ],
+  },
 };
 
 export default nextConfig;
