@@ -19,97 +19,33 @@ function hitungDP(total: number) {
   return Math.ceil((total * PERSEN_DP) / 100);
 }
 
-const pilihMetodeSchema = z.object({
+const reservasiSchema = z.object({
   reservasi_id: z.string().uuid(),
-  metode: z.enum(["tunai"]),
 });
 
-const catatPembayaranSchema = z.object({
-  reservasi_id: z.string().uuid(),
-});
+const catatPembayaranSchema = reservasiSchema;
 
 /**
- * Menyimpan pilihan pembayaran tunai.
- * Nominal pembayaran awal adalah DP 30%.
+ * Pembayaran DP pelanggan wajib menggunakan Midtrans.
+ * Fungsi ini dipertahankan untuk kompatibilitas dengan pemanggilan lama,
+ * tetapi tidak lagi menyimpan pilihan pembayaran tunai atau transfer manual.
  */
 export async function pilihMetodePembayaran(input: unknown) {
   const a = await butuhRole("pelanggan");
   if (!a.ok) return a;
 
-  const p = pilihMetodeSchema.safeParse(input);
+  const p = reservasiSchema.safeParse(input);
   if (!p.success) return dataTidakValid(p.error);
 
-  const { reservasi_id, metode } = p.data;
-
-  const reservasi = await prisma.reservasi.findUnique({
-    where: { id: reservasi_id },
-    select: {
-      pelanggan_id: true,
-      total_biaya: true,
-      status: true,
-    },
-  });
-
-  if (!reservasi || reservasi.pelanggan_id !== a.session.userId) {
-    return { ok: false as const, error: "Reservasi tidak ditemukan." };
-  }
-
-  if (
-    reservasi.status === "dibatalkan" ||
-    reservasi.status === "selesai"
-  ) {
-    return { ok: false as const, error: "Reservasi ini sudah tidak aktif." };
-  }
-
-  if (reservasi.total_biaya <= 0) {
-    return { ok: false as const, error: "Total biaya tidak valid." };
-  }
-
-  const pembayaranLunas = await prisma.pembayaran.findMany({
-    where: { reservasi_id, status: "lunas" },
-    select: { jumlah: true },
-  });
-
-  const totalTerbayar = pembayaranLunas.reduce(
-    (total, item) => total + item.jumlah,
-    0
-  );
-
-  if (totalTerbayar >= reservasi.total_biaya) {
-    return { ok: false as const, error: "Reservasi ini sudah lunas." };
-  }
-
-  const dp = hitungDP(reservasi.total_biaya);
-
-  const pembayaranMenunggu = await prisma.pembayaran.findFirst({
-    where: { reservasi_id, status: "belum_bayar" },
-    select: { id: true },
-  });
-
-  if (pembayaranMenunggu) {
-    await prisma.pembayaran.update({
-      where: { id: pembayaranMenunggu.id },
-      data: { metode, jumlah: dp },
-    });
-  } else {
-    await prisma.pembayaran.create({
-      data: {
-        reservasi_id,
-        jumlah: dp,
-        metode,
-        status: "belum_bayar",
-      },
-    });
-  }
-
   return {
-    ok: true as const,
-    data: { dp, sisa: reservasi.total_biaya - dp },
+    ok: false as const,
+    error:
+      "Pembayaran DP wajib dilakukan melalui Midtrans. Silakan gunakan tombol Bayar DP.",
   };
 }
 
 /**
- * Membuat transaksi Midtrans sebesar DP 30%.
+ * Membuat transaksi Midtrans untuk pembayaran DP sebesar 30%.
  */
 export async function buatPembayaranMidtrans(input: unknown) {
   const a = await butuhRole("pelanggan");
@@ -122,10 +58,7 @@ export async function buatPembayaranMidtrans(input: unknown) {
     };
   }
 
-  const p = z.object({
-    reservasi_id: z.string().uuid(),
-  }).safeParse(input);
-
+  const p = reservasiSchema.safeParse(input);
   if (!p.success) return dataTidakValid(p.error);
 
   const { reservasi_id } = p.data;
@@ -136,7 +69,9 @@ export async function buatPembayaranMidtrans(input: unknown) {
       pelanggan_id: true,
       total_biaya: true,
       status: true,
-      layanan: { select: { nama: true } },
+      layanan: {
+        select: { nama: true },
+      },
       pengguna: {
         select: {
           nama: true,
@@ -148,23 +83,37 @@ export async function buatPembayaranMidtrans(input: unknown) {
   });
 
   if (!r || r.pelanggan_id !== a.session.userId) {
-    return { ok: false as const, error: "Reservasi tidak ditemukan." };
+    return {
+      ok: false as const,
+      error: "Reservasi tidak ditemukan.",
+    };
   }
 
   if (
     r.status === "dibatalkan" ||
     r.status === "selesai"
   ) {
-    return { ok: false as const, error: "Reservasi ini sudah tidak aktif." };
+    return {
+      ok: false as const,
+      error: "Reservasi ini sudah tidak aktif.",
+    };
   }
 
   if (r.total_biaya <= 0) {
-    return { ok: false as const, error: "Total biaya tidak valid." };
+    return {
+      ok: false as const,
+      error: "Total biaya tidak valid.",
+    };
   }
 
   const pembayaranLunas = await prisma.pembayaran.findMany({
-    where: { reservasi_id, status: "lunas" },
-    select: { jumlah: true },
+    where: {
+      reservasi_id,
+      status: "lunas",
+    },
+    select: {
+      jumlah: true,
+    },
   });
 
   const totalTerbayar = pembayaranLunas.reduce(
@@ -173,14 +122,32 @@ export async function buatPembayaranMidtrans(input: unknown) {
   );
 
   if (totalTerbayar >= r.total_biaya) {
-    return { ok: false as const, error: "Reservasi ini sudah lunas." };
+    return {
+      ok: false as const,
+      error: "Reservasi ini sudah lunas.",
+    };
   }
 
   const dp = hitungDP(r.total_biaya);
 
+  // Jangan membuat transaksi DP baru jika DP sudah dibayar sebagian.
+  if (totalTerbayar > 0) {
+    return {
+      ok: false as const,
+      error:
+        "Pembayaran untuk reservasi ini sudah tercatat. Silakan periksa status pembayaran.",
+    };
+  }
+
   const menunggu = await prisma.pembayaran.findFirst({
-    where: { reservasi_id, status: "belum_bayar" },
-    select: { id: true },
+    where: {
+      reservasi_id,
+      status: "belum_bayar",
+    },
+    select: {
+      id: true,
+      jumlah: true,
+    },
   });
 
   const pembayaran = menunggu
@@ -202,21 +169,32 @@ export async function buatPembayaranMidtrans(input: unknown) {
 
   const orderId = buatOrderId(pembayaran.id);
 
-  const token = await buatSnapToken({
-    orderId,
-    jumlah: pembayaran.jumlah,
-    namaItem: `DP ${PERSEN_DP}% - ${r.layanan.nama}`,
-    pelanggan: {
-      nama: r.pengguna.nama,
-      email: r.pengguna.email,
-      noHp: r.pengguna.no_hp,
-    },
-  });
+  let token: string | null;
+
+  try {
+    token = await buatSnapToken({
+      orderId,
+      jumlah: pembayaran.jumlah,
+      namaItem: `DP ${PERSEN_DP}% - ${r.layanan.nama}`,
+      pelanggan: {
+        nama: r.pengguna.nama,
+        email: r.pengguna.email,
+        noHp: r.pengguna.no_hp,
+      },
+    });
+  } catch (error) {
+    console.error("Gagal membuat token Midtrans:", error);
+
+    return {
+      ok: false as const,
+      error: "Gagal menghubungi Midtrans. Silakan coba lagi.",
+    };
+  }
 
   if (!token) {
     return {
       ok: false as const,
-      error: "Gagal menghubungi Midtrans.",
+      error: "Gagal menghubungi Midtrans. Silakan coba lagi.",
     };
   }
 
@@ -233,7 +211,7 @@ export async function buatPembayaranMidtrans(input: unknown) {
 }
 
 /**
- * Status transaksi diverifikasi melalui server Midtrans.
+ * Memverifikasi status pembayaran DP melalui server Midtrans.
  */
 export async function sinkronPembayaran(input: unknown) {
   const a = await butuhRole("pelanggan");
@@ -248,14 +226,21 @@ export async function sinkronPembayaran(input: unknown) {
   const { order_id } = p.data;
 
   if (!orderIdValid(order_id)) {
-    return { ok: false as const, error: "Order tidak valid." };
+    return {
+      ok: false as const,
+      error: "Order tidak valid.",
+    };
   }
 
   const pembayaran = await prisma.pembayaran.findUnique({
-    where: { id: pembayaranIdDariOrderId(order_id) },
+    where: {
+      id: pembayaranIdDariOrderId(order_id),
+    },
     select: {
       reservasi: {
-        select: { pelanggan_id: true },
+        select: {
+          pelanggan_id: true,
+        },
       },
     },
   });
@@ -264,25 +249,32 @@ export async function sinkronPembayaran(input: unknown) {
     !pembayaran ||
     pembayaran.reservasi.pelanggan_id !== a.session.userId
   ) {
-    return { ok: false as const, error: "Pembayaran tidak ditemukan." };
+    return {
+      ok: false as const,
+      error: "Pembayaran tidak ditemukan.",
+    };
   }
 
   const hasil = await terapkanStatusMidtrans(order_id);
 
   if (!hasil.ok) {
-    return { ok: false as const, error: hasil.error };
+    return {
+      ok: false as const,
+      error: hasil.error,
+    };
   }
 
   return {
     ok: true as const,
-    data: { status: hasil.status },
+    data: {
+      status: hasil.status,
+    },
   };
 }
 
 /**
- * Admin mencatat pembayaran yang diterima.
- * Jika DP sudah lunas dan tidak ada transaksi menunggu,
- * transaksi berikutnya digunakan untuk sisa tagihan.
+ * Admin mencatat pembayaran sisa tagihan setelah pembayaran diterima.
+ * Transaksi DP yang masih menunggu tidak boleh otomatis ditandai lunas.
  */
 export async function catatPembayaran(input: unknown) {
   const a = await butuhRole("admin");
@@ -294,7 +286,9 @@ export async function catatPembayaran(input: unknown) {
   const { reservasi_id } = p.data;
 
   const reservasi = await prisma.reservasi.findUnique({
-    where: { id: reservasi_id },
+    where: {
+      id: reservasi_id,
+    },
     select: {
       id: true,
       total_biaya: true,
@@ -303,22 +297,33 @@ export async function catatPembayaran(input: unknown) {
   });
 
   if (!reservasi) {
-    return { ok: false as const, error: "Reservasi tidak ditemukan." };
+    return {
+      ok: false as const,
+      error: "Reservasi tidak ditemukan.",
+    };
   }
 
   if (
     reservasi.status === "dibatalkan" ||
     reservasi.status === "selesai"
   ) {
-    return { ok: false as const, error: "Reservasi ini sudah tidak aktif." };
+    return {
+      ok: false as const,
+      error: "Reservasi ini sudah tidak aktif.",
+    };
   }
 
-  const lunas = await prisma.pembayaran.findMany({
-    where: { reservasi_id, status: "lunas" },
-    select: { jumlah: true },
+  const pembayaranLunas = await prisma.pembayaran.findMany({
+    where: {
+      reservasi_id,
+      status: "lunas",
+    },
+    select: {
+      jumlah: true,
+    },
   });
 
-  const totalTerbayar = lunas.reduce(
+  const totalTerbayar = pembayaranLunas.reduce(
     (total, item) => total + item.jumlah,
     0
   );
@@ -330,32 +335,56 @@ export async function catatPembayaran(input: unknown) {
     };
   }
 
+  // Sisa pembayaran tidak boleh dicatat sebelum DP lunas.
+  if (totalTerbayar === 0) {
+    return {
+      ok: false as const,
+      error:
+        "DP 30% harus berhasil dibayar melalui Midtrans terlebih dahulu.",
+    };
+  }
+
+  // Pastikan tidak ada transaksi pembayaran yang masih menunggu.
   const menunggu = await prisma.pembayaran.findFirst({
-    where: { reservasi_id, status: "belum_bayar" },
-    select: { id: true, jumlah: true },
+    where: {
+      reservasi_id,
+      status: "belum_bayar",
+    },
+    select: {
+      id: true,
+    },
   });
 
   if (menunggu) {
-    await prisma.pembayaran.update({
-      where: { id: menunggu.id },
-      data: {
-        status: "lunas",
-        dibayar_pada: new Date(),
-      },
-    });
-  } else {
-    const sisa = reservasi.total_biaya - totalTerbayar;
-
-    await prisma.pembayaran.create({
-      data: {
-        reservasi_id,
-        jumlah: sisa,
-        metode: "tunai",
-        status: "lunas",
-        dibayar_pada: new Date(),
-      },
-    });
+    return {
+      ok: false as const,
+      error:
+        "Masih ada transaksi pembayaran yang belum selesai. Periksa statusnya terlebih dahulu.",
+    };
   }
 
-  return { ok: true as const, data: null };
+  const sisa = reservasi.total_biaya - totalTerbayar;
+
+  if (sisa <= 0) {
+    return {
+      ok: false as const,
+      error: "Tidak ada sisa tagihan yang perlu dibayar.",
+    };
+  }
+
+  // Fungsi ini dipanggil admin setelah sisa pembayaran benar-benar diterima.
+  await prisma.pembayaran.create({
+    data: {
+      reservasi_id,
+      jumlah: sisa,
+      metode: "tunai",
+      status: "lunas",
+      dibayar_pada: new Date(),
+    },
+  });
+
+  return {
+    ok: true as const,
+    data: null,
+  };
 }
